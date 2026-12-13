@@ -588,8 +588,8 @@ textarea:focus { border-color: #c7c9d0; background: #fff; }
 
 .demo-badge {
   position: fixed;
-  top: calc(6px + env(safe-area-inset-top));
-  right: 8px;
+  left: 8px;
+  bottom: calc(78px + env(safe-area-inset-bottom));
   background: rgba(254, 229, 0, 0.95);
   color: #241f00;
   font-size: 10.5px;
@@ -598,6 +598,7 @@ textarea:focus { border-color: #c7c9d0; background: #fff; }
   border-radius: 999px;
   z-index: 30;
   pointer-events: none;
+  max-width: 60vw;
 }
 
 /* 좁은 화면(390px 이하) 보정 */
