@@ -75,4 +75,5 @@ index.html    로그인 게이트 + 두 탭
 app.js        인증·폴링·말풍선 렌더링·회의 토글 (?demo=1 미리보기)
 styles.css    색/레이아웃 (노랑·민트·연보라), 390px 반응형
 config.js     API_BASE_URL · GOOGLE_CLIENT_ID 만
+muse_relay.py 뮤즈가 릴레이와 말할 때 쓰는 헬퍼(공개 사본, 정본은 ai-office-relay)
 ```
