@@ -4,9 +4,9 @@
  */
 window.AI_OFFICE_CONFIG = {
   // Render에 올린 Private 릴레이 주소 (끝에 / 없이)
-  API_BASE_URL: "https://ai-office-relay.onrender.com",
+  API_BASE_URL: "https://ai-office-relay-5ibl.onrender.com",
 
   // Google Cloud > API 및 서비스 > 사용자 인증 정보 > OAuth 2.0 클라이언트 ID(웹 애플리케이션)
   // 승인된 JavaScript 원본: https://jakarta9700.github.io
-  GOOGLE_CLIENT_ID: "YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com"
+  GOOGLE_CLIENT_ID: "950607403884-19tjls4irnb4od1jq74deohr224ghejd.apps.googleusercontent.com"
 };
