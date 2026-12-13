@@ -382,7 +382,7 @@
     var hint = qs('compose-hint');
     if (state.room.mode === 'meeting') {
       var turns = state.room.turns;
-    input.placeholder = '회의 주제를 입력하세요 (예: 신규 고객 유입)';
+    input.placeholder = '회의 주제를 입력하세요';
       hint.textContent = '메타 뮤즈 → 피클 AI 순으로 ' + turns + '턴 진행하고 마지막 답변으로 마무리해요';
     } else {
       input.placeholder = '메타 뮤즈에게 한 번 묻기';
