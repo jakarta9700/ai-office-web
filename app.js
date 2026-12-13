@@ -219,8 +219,7 @@
     state.ready = true;
     qs('login-view').hidden = true;
     qs('app-view').hidden = false;
-    qs('who').textContent = (state.session && state.session.email) || '';
-    if (DEMO) qs('demo-badge').hidden = false;
+    qs('who').textContent = ((state.session && state.session.email) || '') + (DEMO ? ' · 데모 화면' : '');
     switchTab(state.tab);
   }
 
@@ -383,7 +382,7 @@
     var hint = qs('compose-hint');
     if (state.room.mode === 'meeting') {
       var turns = state.room.turns;
-      input.placeholder = '회의 주제를 입력하세요 (예: 12월 신규 고객 유입 아이디어)';
+    input.placeholder = '회의 주제를 입력하세요 (예: 신규 고객 유입)';
       hint.textContent = '메타 뮤즈 → 피클 AI 순으로 ' + turns + '턴 진행하고 마지막 답변으로 마무리해요';
     } else {
       input.placeholder = '메타 뮤즈에게 한 번 묻기';
