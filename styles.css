@@ -608,8 +608,8 @@ textarea:focus { border-color: #c7c9d0; background: #fff; }
   .bubble { font-size: 13.5px; padding: 8px 11px; }
   .msg-body { max-width: calc(100% - 36px); }
   .target-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
-  .target { padding: 7px 5px; gap: 5px; }
-  .target-face { width: 26px; height: 26px; font-size: 11.5px; }
+  .target { padding: 7px 4px; gap: 4px; }
+  .target-face { width: 24px; height: 24px; font-size: 11px; }
   .target-text b { font-size: 11.5px; }
   .target-text small { display: none; }
   .pill { padding: 5px 10px; font-size: 11.5px; }
