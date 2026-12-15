@@ -3,6 +3,7 @@
  * · Google 로그인 게이트: 세션 토큰은 sessionStorage에만 저장, 401이면 로그아웃 화면
  * · 탭 2개: 비서실 지시(대상 선택 → 1회 질문, 25초 폴링, 화면에 띄우면 즉시 ack)
  *           에이전트 채팅방(28초 피드 동기화, 말풍선, 정리·되돌리기는 화면에서만)
+ * · 대상: 메타 뮤즈(web) · 피클 AI(pickle) · 제미나이(gemini). 자동 회의는 2자(뮤즈·피클) / 3자(+제미나이).
  * · 프론트엔드에는 비밀값이 없습니다. config.js에는 API 주소와 Google 클라이언트 ID만.
  * · ?demo=1 로 열면 서버 없이 샘플 대화로 화면만 확인할 수 있습니다.
  */
@@ -19,6 +20,8 @@
   var MODE_KEY = 'aiOfficeMode';
   var TURNS_KEY = 'aiOfficeMeetingTurns';
   var TARGET_KEY = 'aiOfficeTarget';
+  var ROOM_TARGET_KEY = 'aiOfficeRoomTarget';
+  var PARTY_KEY = 'aiOfficeParty';
   var OFFICE_IDS_KEY = 'aiOfficeSentIds';
   var ROOM_IDS_KEY = 'aiOfficeRoomIds';
 
@@ -26,17 +29,29 @@
   var ROOM_POLL_MS = 28000;
   var FEED_LIMIT = 100;
 
-  var AI_LABEL = { web: '메타 뮤즈', 'agent-room': '메타 뮤즈', pickle: '피클 AI' };
-  var AI_SHORT = { web: '뮤', 'agent-room': '뮤', pickle: '피' };
-  var AI_CLASS = { web: 'muse', 'agent-room': 'muse', pickle: 'pickle' };
-  var TURN_CHOICES = [4, 6, 8];
+  var AI_LABEL = { web: '메타 뮤즈', 'agent-room': '메타 뮤즈', pickle: '피클 AI', gemini: '제미나이' };
+  var AI_SHORT = { web: '뮤', 'agent-room': '뮤', pickle: '피', gemini: '제' };
+  var AI_CLASS = { web: 'muse', 'agent-room': 'muse', pickle: 'pickle', gemini: 'gemini' };
+  var TURN_CHOICES = [4, 6, 8, 9];
+  var ROUND_TARGETS = ['muse', 'pickle', 'gemini'];
+  var PARTIES = {
+    duo: { sources: ['agent-room', 'pickle'], labels: ['메타 뮤즈', '피클 AI'], text: '메타 뮤즈 → 피클 AI' },
+    trio: {
+      sources: ['agent-room', 'pickle', 'gemini'],
+      labels: ['메타 뮤즈', '피클 AI', '제미나이'],
+      text: '메타 뮤즈 → 피클 AI → 제미나이'
+    }
+  };
 
   var state = {
     session: null,
     tab: 'office',
     ready: false,
     office: { target: 'muse', items: [], sending: false, timer: null, ids: [] },
-    room: { items: [], mode: 'single', turns: 4, sending: false, timer: null, ids: [], tidied: false }
+    room: {
+      items: [], mode: 'single', turns: 4, target: 'muse', party: 'duo',
+      sending: false, timer: null, ids: [], tidied: false
+    }
   };
 
   // ───────────── 작은 도구 ─────────────
@@ -258,17 +273,21 @@
   }
 
   // ───────────── 탭 1 · 비서실 지시 ─────────────
+  function targetLabel(target) {
+    if (target === 'pickle') return '피클 AI';
+    if (target === 'gemini') return '제미나이';
+    return '메타 뮤즈';
+  }
+
   function setTarget(target) {
-    state.office.target = target === 'pickle' ? 'pickle' : 'muse';
+    state.office.target = ROUND_TARGETS.indexOf(target) !== -1 ? target : 'muse';
     writeJSON(TARGET_KEY, state.office.target);
     Array.prototype.forEach.call(document.querySelectorAll('.target'), function (button) {
       var on = button.dataset.target === state.office.target;
       button.classList.toggle('is-active', on);
       button.setAttribute('aria-checked', on ? 'true' : 'false');
     });
-    qs('office-input').placeholder = state.office.target === 'pickle'
-      ? '피클 AI에게 한 번만 물어보기'
-      : '메타 뮤즈에게 한 번만 물어보기';
+    qs('office-input').placeholder = targetLabel(state.office.target) + '에게 한 번만 물어보기';
   }
 
   function officeIds() { return state.office.ids; }
@@ -321,8 +340,7 @@
       card.appendChild(head);
       card.appendChild(el('p', 'office-q', item.message));
       if (item.status === 'done' && item.reply) {
-        var cls = AI_CLASS[item.source] === 'pickle' ? 'pickle' : 'muse';
-        card.appendChild(el('div', 'office-a ' + cls, item.reply));
+        card.appendChild(el('div', 'office-a ' + (AI_CLASS[item.source] || 'muse'), item.reply));
       }
       frag.appendChild(card);
     });
@@ -363,7 +381,30 @@
       button.classList.toggle('is-active', on);
       button.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    qs('turn-pills').hidden = state.room.mode !== 'meeting';
+    qs('single-targets').hidden = state.room.mode !== 'single';
+    qs('meeting-options').hidden = state.room.mode !== 'meeting';
+    updateComposeText();
+  }
+
+  function setRoomTarget(target) {
+    state.room.target = ROUND_TARGETS.indexOf(target) !== -1 ? target : 'muse';
+    writeJSON(ROOM_TARGET_KEY, state.room.target);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-room-target]'), function (button) {
+      var on = button.dataset.roomTarget === state.room.target;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    updateComposeText();
+  }
+
+  function setParty(party) {
+    state.room.party = party === 'trio' ? 'trio' : 'duo';
+    writeJSON(PARTY_KEY, state.room.party);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-party]'), function (button) {
+      var on = button.dataset.party === state.room.party;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
     updateComposeText();
   }
 
@@ -371,8 +412,10 @@
     var value = Number(turns);
     state.room.turns = TURN_CHOICES.indexOf(value) !== -1 ? value : 4;
     writeJSON(TURNS_KEY, state.room.turns);
-    Array.prototype.forEach.call(document.querySelectorAll('.pill'), function (button) {
-      button.classList.toggle('is-active', Number(button.dataset.turns) === state.room.turns);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-turns]'), function (button) {
+      var on = Number(button.dataset.turns) === state.room.turns;
+      button.classList.toggle('is-active', on);
+      button.setAttribute('aria-checked', on ? 'true' : 'false');
     });
     updateComposeText();
   }
@@ -381,12 +424,13 @@
     var input = qs('room-input');
     var hint = qs('compose-hint');
     if (state.room.mode === 'meeting') {
+      var party = PARTIES[state.room.party] || PARTIES.duo;
       var turns = state.room.turns;
-    input.placeholder = '회의 주제를 입력하세요';
-      hint.textContent = '메타 뮤즈 → 피클 AI 순으로 ' + turns + '턴 진행하고 마지막 답변으로 마무리해요';
+      input.placeholder = '회의 주제를 입력하세요';
+      hint.textContent = party.text + ' 순으로 ' + turns + '턴 진행하고 마지막 답변으로 마무리해요';
     } else {
-      input.placeholder = '메타 뮤즈에게 한 번 묻기';
-      hint.textContent = '1회 질문은 메타 뮤즈에게 전달돼요 · 피클 AI에게는 비서실 지시 탭에서';
+      input.placeholder = targetLabel(state.room.target) + '에게 한 번 묻기';
+      hint.textContent = '1회 질문은 ' + targetLabel(state.room.target) + '에게 전달돼요 · 나머지에게는 비서실 지시 탭에서';
     }
   }
 
@@ -448,7 +492,8 @@
   function relayBadge(item, turn, max) {
     var label = AI_LABEL[item.source] || 'AI';
     var tail = item.status === 'done' ? label + ' 답변 도착' : label + '에게 전달 중';
-    return el('div', 'relay-badge', '🤝 회의 ' + turn + '/' + max + ' · ' + tail);
+    var head = (item.participants && item.participants.length > 2) ? '3자 회의 ' : '회의 ';
+    return el('div', 'relay-badge', '🤝 ' + head + turn + '/' + max + ' · ' + tail);
   }
 
   function renderRoom(options) {
@@ -493,7 +538,11 @@
     button.disabled = true;
     var isMeeting = state.room.mode === 'meeting';
     var payload = { message: text, meeting_turns: isMeeting ? state.room.turns : 1 };
-    if (!isMeeting) payload.target = 'muse';
+    if (isMeeting) {
+      payload.participants = (PARTIES[state.room.party] || PARTIES.duo).sources.slice();
+    } else {
+      payload.target = state.room.target;
+    }
 
     api('/api/muse-chat/send', { method: 'POST', body: payload }).then(function (data) {
       input.value = '';
@@ -524,44 +573,67 @@
     function at(minutesAgo) { return new Date(now - minutesAgo * 60000).toISOString(); }
 
     state.session = { token: 'demo', email: 'koo@example.com', exp: now + 3600000 };
-    state.room.ids = ['demo-single'];
-    state.office.ids = ['demo-office'];
+    state.room.ids = ['demo-single', 'demo-gemini'];
+    state.office.ids = ['demo-office', 'demo-office-gemini'];
+    var topic = '1월 신규 고객 유입 아이디어';
+    var trio = ['agent-room', 'pickle', 'gemini'];
     state.room.items = [
       {
         id: 'demo-single', message: '이번 주 금요일 납품 일정 정리해줘', source: 'pickle', status: 'done',
-        reply: '금요일 10:00 거래처 A 납품, 14:00 B 매장 입고로 정리했습니다.', created_at: at(28),
-        replied_at: at(27), acked: true, meeting_id: null, topic: null, turn_index: 1, max_turns: 1, turns_left: 0
+        reply: '금요일 10:00 거래처 A 납품, 14:00 B 매장 입고로 정리했습니다.', created_at: at(34),
+        replied_at: at(33), acked: true, meeting_id: null, topic: null, turn_index: 1, max_turns: 1, turns_left: 0,
+        participants: null
+      },
+      {
+        id: 'demo-gemini', message: '이번 주 릴스 소재로 쓸 만한 각도 하나만', source: 'gemini', status: 'done',
+        reply: '시청자가 결과를 미리 맞혀 보는 "만들기 전/후 퀴즈" 형식을 권합니다. 첫 3초에 완성 사진을 보여 주고 시작하세요.',
+        created_at: at(22), replied_at: at(21), acked: true, meeting_id: null, topic: null,
+        turn_index: 1, max_turns: 1, turns_left: 0, participants: null
       },
       {
         id: 'demo-m1',
-        message: '[자동 회의 1/4] 주제: 12월 신규 고객 유입 아이디어\n\n회의를 여는 턴입니다.',
+        message: '[자동 회의 1/6] 주제: ' + topic + '\n\n회의를 여는 턴입니다.',
         source: 'agent-room', status: 'done',
-        reply: '주제를 한 줄로 정의하면 "겨울 비수기 신규 손님 30명 만들기"입니다.\n\n1. 네이버 플레이스 사진·리뷰 정비\n2. 인스타 릴스 3편 (작업 현장 비하인드)\n3. 단골 소개 이벤트(2인 방문 10% )\n4. 동네 카페·미용실과 교차 쿠폰\n\n실행 순서는 1 → 2 → 3 순서를 권합니다.',
-        created_at: at(14), replied_at: at(13), acked: true,
-        meeting_id: 'mtg_demo', topic: '12월 신규 고객 유입 아이디어', turn_index: 1, max_turns: 4, turns_left: 3
+        reply: '주제를 한 줄로 정의하면 "겨울 비수기 신규 손님 30명 만들기"입니다.\n\n1. 네이버 플레이스 사진·리뷰 정비\n2. 인스타 릴스 3편(작업 현장 비하인드)\n3. 단골 소개 이벤트(2인 방문 10%)\n4. 동네 카페·미용실과 교차 쿠폰',
+        created_at: at(16), replied_at: at(15), acked: true,
+        meeting_id: 'mtg_demo', topic: topic, turn_index: 1, max_turns: 6, turns_left: 5, participants: trio
       },
       {
         id: 'demo-m2',
-        message: '[자동 회의 2/4] 주제: 12월 신규 고객 유입 아이디어\n\n메타 뮤즈의 직전 답변: ...',
+        message: '[자동 회의 2/6] 주제: ' + topic + '\n\n메타 뮤즈의 직전 답변: ...',
         source: 'pickle', status: 'done',
         reply: '실행 관점에서 보면 릴스 3편이 가장 빠릅니다. 비용은 0원, 준비는 2시간이면 됩니다.\n\n걸림돌은 촬영·편집 시간이에요. 월요일 오전에 한 번에 3편을 찍어 두는 방식으로 잡으면 됩니다.',
-        created_at: at(9), replied_at: at(8), acked: true,
-        meeting_id: 'mtg_demo', topic: '12월 신규 고객 유입 아이디어', turn_index: 2, max_turns: 4, turns_left: 2
+        created_at: at(11), replied_at: at(10), acked: true,
+        meeting_id: 'mtg_demo', topic: topic, turn_index: 2, max_turns: 6, turns_left: 4, participants: trio
       },
       {
         id: 'demo-m3',
-        message: '[자동 회의 3/4] 주제: 12월 신규 고객 유입 아이디어\n\n피클 AI의 직전 답변: ...',
+        message: '[자동 회의 3/6] 주제: ' + topic + '\n\n피클 AI의 직전 답변: ...',
+        source: 'gemini', status: 'done',
+        reply: '같은 영상을 세 각도로 나눠 보는 건 어떨까요. ① 작업 전/후 ② 손님이 고른 이유 ③ 사장님의 10초 팁.\n\n시청자 관점에서는 ②가 저장·공유가 가장 많습니다.',
+        created_at: at(7), replied_at: at(6), acked: true,
+        meeting_id: 'mtg_demo', topic: topic, turn_index: 3, max_turns: 6, turns_left: 3, participants: trio
+      },
+      {
+        id: 'demo-m4',
+        message: '[자동 회의 4/6] 주제: ' + topic + '\n\n제미나이의 직전 답변: ...',
         source: 'agent-room', status: 'pending', reply: null,
-        created_at: at(2), replied_at: null, acked: false,
-        meeting_id: 'mtg_demo', topic: '12월 신규 고객 유입 아이디어', turn_index: 3, max_turns: 4, turns_left: 1
+        created_at: at(1), replied_at: null, acked: false,
+        meeting_id: 'mtg_demo', topic: topic, turn_index: 4, max_turns: 6, turns_left: 2, participants: trio
       }
     ];
     state.office.items = [
       {
-        id: 'demo-office', message: '이번 달 카드 매출 정리해서 알려줘', source: 'muse', status: 'done',
+        id: 'demo-office', message: '이번 달 카드 매출 정리해서 알려줘', source: 'web', status: 'done',
         reply: '11월 카드 매출은 1,842,000원, 전월 대비 +6.2%입니다. 가장 많이 늘어난 요일은 토요일입니다.',
         created_at: at(120), replied_at: at(118), acked: false, meeting_id: null, topic: null,
-        turn_index: 1, max_turns: 1, turns_left: 0
+        turn_index: 1, max_turns: 1, turns_left: 0, participants: null
+      },
+      {
+        id: 'demo-office-gemini', message: '요즘 유행하는 짧은 영상 형식 알려줘', source: 'gemini', status: 'done',
+        reply: '① 3초 훅 + 자막만 있는 튜토리얼 ② 비포·에프터 대결 구도 ③ 댓글 질문에 답하는 2편짜리 시리즈가 요즘 반응이 좋습니다.',
+        created_at: at(58), replied_at: at(57), acked: false, meeting_id: null, topic: null,
+        turn_index: 1, max_turns: 1, turns_left: 0, participants: null
       }
     ];
     enterApp();
@@ -585,11 +657,19 @@
       button.addEventListener('click', function () { setTarget(button.dataset.target); });
     });
 
+    Array.prototype.forEach.call(document.querySelectorAll('[data-room-target]'), function (button) {
+      button.addEventListener('click', function () { setRoomTarget(button.dataset.roomTarget); });
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-party]'), function (button) {
+      button.addEventListener('click', function () { setParty(button.dataset.party); });
+    });
+
     Array.prototype.forEach.call(document.querySelectorAll('.mode'), function (button) {
       button.addEventListener('click', function () { setMode(button.dataset.mode); });
     });
 
-    Array.prototype.forEach.call(document.querySelectorAll('.pill'), function (button) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-turns]'), function (button) {
       button.addEventListener('click', function () { setTurns(button.dataset.turns); });
     });
 
@@ -632,6 +712,8 @@
     var savedTurns = Number(readJSON(TURNS_KEY, 4));
     state.room.turns = TURN_CHOICES.indexOf(savedTurns) !== -1 ? savedTurns : 4;
     setTarget(readJSON(TARGET_KEY, 'muse'));
+    setRoomTarget(readJSON(ROOM_TARGET_KEY, 'muse'));
+    setParty(readJSON(PARTY_KEY, 'duo'));
     setMode(readJSON(MODE_KEY, 'single'));
     setTurns(state.room.turns);
 

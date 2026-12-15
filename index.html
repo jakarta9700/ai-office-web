@@ -12,9 +12,9 @@
 <!-- ① 로그인 게이트 -->
 <section id="login-view" class="login">
   <div class="login-card">
-    <p class="eyebrow">PICKLE × MUSE</p>
+    <p class="eyebrow">PICKLE × MUSE × GEMINI</p>
     <h1>🏢 AI 비서실</h1>
-    <p class="login-sub">메타 뮤즈와 피클 AI가 한 방에서 답합니다.<br />Google 계정으로 들어오세요.</p>
+    <p class="login-sub">메타 뮤즈 · 피클 AI · 제미나이가 한 방에서 답합니다.<br />Google 계정으로 들어오세요.</p>
     <div id="gsi-button" class="gsi-slot"></div>
     <p id="login-error" class="login-error" hidden></p>
     <p class="login-foot">허용된 계정만 들어올 수 있습니다 · 세션은 이 탭에만 저장됩니다</p>
@@ -54,6 +54,10 @@
               <span class="target-face pickle" aria-hidden="true">피</span>
               <span class="target-text"><b>피클 AI</b><small>실행·브라우저·정리</small></span>
             </button>
+            <button class="target" data-target="gemini" role="radio" aria-checked="false" type="button">
+              <span class="target-face gemini" aria-hidden="true">제</span>
+              <span class="target-text"><b>제미나이</b><small>새 각도·트렌드·데이터</small></span>
+            </button>
           </div>
 
           <form id="office-form" class="office-form">
@@ -81,11 +85,26 @@
           <button class="mode is-active" data-mode="single" role="tab" aria-selected="true" type="button">💬 1회 질문</button>
           <button class="mode" data-mode="meeting" role="tab" aria-selected="false" type="button">🤝 자동 회의</button>
         </div>
-        <div id="turn-pills" class="pills" hidden>
-          <button class="pill is-active" data-turns="4" type="button">4턴</button>
-          <button class="pill" data-turns="6" type="button">6턴</button>
-          <button class="pill" data-turns="8" type="button">8턴</button>
+
+        <div id="single-targets" class="pills" role="radiogroup" aria-label="1회 질문 대상">
+          <button class="pill is-active" data-room-target="muse" type="button">뮤즈</button>
+          <button class="pill" data-room-target="pickle" type="button">피클</button>
+          <button class="pill" data-room-target="gemini" type="button">제미나이</button>
         </div>
+
+        <div id="meeting-options" class="meeting-options" hidden>
+          <div id="party-pills" class="pills" role="radiogroup" aria-label="회의 참가자">
+            <button class="pill is-active" data-party="duo" type="button">2자 · 뮤즈·피클</button>
+            <button class="pill" data-party="trio" type="button">3자 · +제미나이</button>
+          </div>
+          <div id="turn-pills" class="pills" role="radiogroup" aria-label="턴 수">
+            <button class="pill is-active" data-turns="4" type="button">4턴</button>
+            <button class="pill" data-turns="6" type="button">6턴</button>
+            <button class="pill" data-turns="8" type="button">8턴</button>
+            <button class="pill" data-turns="9" type="button">9턴</button>
+          </div>
+        </div>
+
         <div class="compose-row">
           <textarea id="room-input" rows="1" maxlength="4000" placeholder="메타 뮤즈에게 한 번 묻기"></textarea>
           <button class="primary send" type="submit">보내기</button>
