@@ -3,7 +3,8 @@
  * · Google 로그인 게이트: 세션 토큰은 sessionStorage에만 저장, 401이면 로그아웃 화면
  * · 탭 2개: 비서실 지시(대상 선택 → 1회 질문, 25초 폴링, 화면에 띄우면 즉시 ack)
  *           에이전트 채팅방(28초 피드 동기화, 말풍선, 정리·되돌리기는 화면에서만)
- * · 대상: 메타 뮤즈(web) · 피클 AI(pickle) · 제미나이(gemini). 자동 회의는 2자(뮤즈·피클) / 3자(+제미나이).
+ * · 대상: 메타 뮤즈(web) · 피클 AI(pickle) · 제미나이(gemini) · 지피티(gpt).
+ *   자동 회의는 2자(뮤즈·피클) / 3자(+제미나이) / 4자(+지피티).
  * · 프론트엔드에는 비밀값이 없습니다. config.js에는 API 주소와 Google 클라이언트 ID만.
  * · ?demo=1 로 열면 서버 없이 샘플 대화로 화면만 확인할 수 있습니다.
  */
@@ -29,17 +30,22 @@
   var ROOM_POLL_MS = 28000;
   var FEED_LIMIT = 100;
 
-  var AI_LABEL = { web: '메타 뮤즈', 'agent-room': '메타 뮤즈', pickle: '피클 AI', gemini: '제미나이' };
-  var AI_SHORT = { web: '뮤', 'agent-room': '뮤', pickle: '피', gemini: '제' };
-  var AI_CLASS = { web: 'muse', 'agent-room': 'muse', pickle: 'pickle', gemini: 'gemini' };
-  var TURN_CHOICES = [4, 6, 8, 9];
-  var ROUND_TARGETS = ['muse', 'pickle', 'gemini'];
+  var AI_LABEL = { web: '메타 뮤즈', 'agent-room': '메타 뮤즈', pickle: '피클 AI', gemini: '제미나이', gpt: '지피티' };
+  var AI_SHORT = { web: '뮤', 'agent-room': '뮤', pickle: '피', gemini: '제', gpt: 'G' };
+  var AI_CLASS = { web: 'muse', 'agent-room': 'muse', pickle: 'pickle', gemini: 'gemini', gpt: 'gpt' };
+  var TURN_CHOICES = [4, 6, 8];
+  var ROUND_TARGETS = ['muse', 'pickle', 'gemini', 'gpt'];
   var PARTIES = {
     duo: { sources: ['agent-room', 'pickle'], labels: ['메타 뮤즈', '피클 AI'], text: '메타 뮤즈 → 피클 AI' },
     trio: {
       sources: ['agent-room', 'pickle', 'gemini'],
       labels: ['메타 뮤즈', '피클 AI', '제미나이'],
       text: '메타 뮤즈 → 피클 AI → 제미나이'
+    },
+    quad: {
+      sources: ['agent-room', 'pickle', 'gemini', 'gpt'],
+      labels: ['메타 뮤즈', '피클 AI', '제미나이', '지피티'],
+      text: '메타 뮤즈 → 피클 AI → 제미나이 → 지피티'
     }
   };
 
@@ -276,6 +282,7 @@
   function targetLabel(target) {
     if (target === 'pickle') return '피클 AI';
     if (target === 'gemini') return '제미나이';
+    if (target === 'gpt') return '지피티';
     return '메타 뮤즈';
   }
 
@@ -398,7 +405,7 @@
   }
 
   function setParty(party) {
-    state.room.party = party === 'trio' ? 'trio' : 'duo';
+    state.room.party = PARTIES[party] ? party : 'duo';
     writeJSON(PARTY_KEY, state.room.party);
     Array.prototype.forEach.call(document.querySelectorAll('[data-party]'), function (button) {
       var on = button.dataset.party === state.room.party;
@@ -492,7 +499,8 @@
   function relayBadge(item, turn, max) {
     var label = AI_LABEL[item.source] || 'AI';
     var tail = item.status === 'done' ? label + ' 답변 도착' : label + '에게 전달 중';
-    var head = (item.participants && item.participants.length > 2) ? '3자 회의 ' : '회의 ';
+    var count = (item.participants && item.participants.length) || 2;
+    var head = count > 2 ? count + '자 회의 ' : '회의 ';
     return el('div', 'relay-badge', '🤝 ' + head + turn + '/' + max + ' · ' + tail);
   }
 
@@ -573,10 +581,10 @@
     function at(minutesAgo) { return new Date(now - minutesAgo * 60000).toISOString(); }
 
     state.session = { token: 'demo', email: 'koo@example.com', exp: now + 3600000 };
-    state.room.ids = ['demo-single', 'demo-gemini'];
-    state.office.ids = ['demo-office', 'demo-office-gemini'];
+    state.room.ids = ['demo-single', 'demo-gpt'];
+    state.office.ids = ['demo-office', 'demo-office-gpt'];
     var topic = '1월 신규 고객 유입 아이디어';
-    var trio = ['agent-room', 'pickle', 'gemini'];
+    var quad = ['agent-room', 'pickle', 'gemini', 'gpt'];
     state.room.items = [
       {
         id: 'demo-single', message: '이번 주 금요일 납품 일정 정리해줘', source: 'pickle', status: 'done',
@@ -585,41 +593,49 @@
         participants: null
       },
       {
-        id: 'demo-gemini', message: '이번 주 릴스 소재로 쓸 만한 각도 하나만', source: 'gemini', status: 'done',
-        reply: '시청자가 결과를 미리 맞혀 보는 "만들기 전/후 퀴즈" 형식을 권합니다. 첫 3초에 완성 사진을 보여 주고 시작하세요.',
-        created_at: at(22), replied_at: at(21), acked: true, meeting_id: null, topic: null,
+        id: 'demo-gpt', message: '이번 달 고정비에서 줄일 수 있는 항목 점검해줘', source: 'gpt', status: 'done',
+        reply: '고정비 6개 중 ① 안 쓰는 구독 2개(월 3.3만원) ② 주말 배송 1회 통합(월 4만원) 순으로 먼저 줄이면 됩니다.\n\n체크리스트: 해지일 확인 → 위약금 여부 → 다음 달 명세서에서 재확인.',
+        created_at: at(27), replied_at: at(26), acked: true, meeting_id: null, topic: null,
         turn_index: 1, max_turns: 1, turns_left: 0, participants: null
       },
       {
         id: 'demo-m1',
-        message: '[자동 회의 1/6] 주제: ' + topic + '\n\n회의를 여는 턴입니다.',
+        message: '[자동 회의 1/8] 주제: ' + topic + '\n\n회의를 여는 턴입니다.',
         source: 'agent-room', status: 'done',
         reply: '주제를 한 줄로 정의하면 "겨울 비수기 신규 손님 30명 만들기"입니다.\n\n1. 네이버 플레이스 사진·리뷰 정비\n2. 인스타 릴스 3편(작업 현장 비하인드)\n3. 단골 소개 이벤트(2인 방문 10%)\n4. 동네 카페·미용실과 교차 쿠폰',
         created_at: at(16), replied_at: at(15), acked: true,
-        meeting_id: 'mtg_demo', topic: topic, turn_index: 1, max_turns: 6, turns_left: 5, participants: trio
+        meeting_id: 'mtg_demo', topic: topic, turn_index: 1, max_turns: 8, turns_left: 7, participants: quad
       },
       {
         id: 'demo-m2',
-        message: '[자동 회의 2/6] 주제: ' + topic + '\n\n메타 뮤즈의 직전 답변: ...',
+        message: '[자동 회의 2/8] 주제: ' + topic + '\n\n메타 뮤즈의 직전 답변: ...',
         source: 'pickle', status: 'done',
         reply: '실행 관점에서 보면 릴스 3편이 가장 빠릅니다. 비용은 0원, 준비는 2시간이면 됩니다.\n\n걸림돌은 촬영·편집 시간이에요. 월요일 오전에 한 번에 3편을 찍어 두는 방식으로 잡으면 됩니다.',
         created_at: at(11), replied_at: at(10), acked: true,
-        meeting_id: 'mtg_demo', topic: topic, turn_index: 2, max_turns: 6, turns_left: 4, participants: trio
+        meeting_id: 'mtg_demo', topic: topic, turn_index: 2, max_turns: 8, turns_left: 6, participants: quad
       },
       {
         id: 'demo-m3',
-        message: '[자동 회의 3/6] 주제: ' + topic + '\n\n피클 AI의 직전 답변: ...',
+        message: '[자동 회의 3/8] 주제: ' + topic + '\n\n피클 AI의 직전 답변: ...',
         source: 'gemini', status: 'done',
         reply: '같은 영상을 세 각도로 나눠 보는 건 어떨까요. ① 작업 전/후 ② 손님이 고른 이유 ③ 사장님의 10초 팁.\n\n시청자 관점에서는 ②가 저장·공유가 가장 많습니다.',
         created_at: at(7), replied_at: at(6), acked: true,
-        meeting_id: 'mtg_demo', topic: topic, turn_index: 3, max_turns: 6, turns_left: 3, participants: trio
+        meeting_id: 'mtg_demo', topic: topic, turn_index: 3, max_turns: 8, turns_left: 5, participants: quad
       },
       {
         id: 'demo-m4',
-        message: '[자동 회의 4/6] 주제: ' + topic + '\n\n제미나이의 직전 답변: ...',
+        message: '[자동 회의 4/8] 주제: ' + topic + '\n\n제미나이의 직전 답변: ...',
+        source: 'gpt', status: 'done',
+        reply: '세 각도를 실제로 찍으려면 준비물이 갈라집니다. 릴스 3편을 한 번에 돌리려면 촬영 목록을 먼저 고정하세요.\n\n체크리스트: ① 컷 3개 이상 확보 ② 자막 문구 사전 작성 ③ 업로드 요일 고정 ④ 2주 뒤 저장수 비교.',
+        created_at: at(4), replied_at: at(3), acked: true,
+        meeting_id: 'mtg_demo', topic: topic, turn_index: 4, max_turns: 8, turns_left: 4, participants: quad
+      },
+      {
+        id: 'demo-m5',
+        message: '[자동 회의 5/8] 주제: ' + topic + '\n\n지피티의 직전 답변: ...',
         source: 'agent-room', status: 'pending', reply: null,
         created_at: at(1), replied_at: null, acked: false,
-        meeting_id: 'mtg_demo', topic: topic, turn_index: 4, max_turns: 6, turns_left: 2, participants: trio
+        meeting_id: 'mtg_demo', topic: topic, turn_index: 5, max_turns: 8, turns_left: 3, participants: quad
       }
     ];
     state.office.items = [
@@ -630,8 +646,8 @@
         turn_index: 1, max_turns: 1, turns_left: 0, participants: null
       },
       {
-        id: 'demo-office-gemini', message: '요즘 유행하는 짧은 영상 형식 알려줘', source: 'gemini', status: 'done',
-        reply: '① 3초 훅 + 자막만 있는 튜토리얼 ② 비포·에프터 대결 구도 ③ 댓글 질문에 답하는 2편짜리 시리즈가 요즘 반응이 좋습니다.',
+        id: 'demo-office-gpt', message: '1월 세금 신고 전에 챙길 서류 체크해줘', source: 'gpt', status: 'done',
+        reply: '① 매입세금계산서 누락 확인 ② 카드·현금영수증 합계 대사 ③ 인건비 지급 명세 ④ 임대료 계약서 사본 ⑤ 전자신고용 공동인증서 유효기간. 이 다섯만 먼저 막으면 됩니다.',
         created_at: at(58), replied_at: at(57), acked: false, meeting_id: null, topic: null,
         turn_index: 1, max_turns: 1, turns_left: 0, participants: null
       }

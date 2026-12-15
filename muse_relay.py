@@ -17,7 +17,7 @@ from typing import Any
 
 import requests
 
-SOURCES = ("web", "agent-room", "pickle", "gemini")
+SOURCES = ("web", "agent-room", "pickle", "gemini", "gpt")
 DEFAULT_TIMEOUT = 60
 
 
